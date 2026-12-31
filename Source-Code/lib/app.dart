@@ -4,6 +4,8 @@ import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 
 class RainWaterApp extends StatefulWidget {
@@ -16,9 +18,39 @@ class RainWaterApp extends StatefulWidget {
 class _RainWaterAppState extends State<RainWaterApp> {
   final ThemeMode _themeMode = ThemeMode.system;
   int _selectedIndex = 0;
+  bool _splashComplete = false;
+  bool _showOnboarding = true;
 
   @override
   Widget build(BuildContext context) {
+    if (!_splashComplete) {
+      return MaterialApp(
+        title: 'MealMatrix',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: _themeMode,
+        home: SplashScreen(onComplete: () {
+          setState(() => _splashComplete = true);
+        }),
+      );
+    }
+
+    if (_showOnboarding) {
+      return MaterialApp(
+        title: 'MealMatrix',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: _themeMode,
+        home: OnboardingScreen(
+          onComplete: () {
+            setState(() => _showOnboarding = false);
+          },
+        ),
+      );
+    }
+
     final destinations = <Widget>[
       DashboardScreen(onCalculate: () => setState(() => _selectedIndex = 1)),
       const CalculatorScreen(),
@@ -27,7 +59,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
     ];
 
     return MaterialApp(
-      title: 'RainWater Calculator',
+      title: 'MealMatrix',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
