@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/auth_account.dart';
+import 'database_service.dart';
 
 class AuthException implements Exception {
   const AuthException(this.message);
@@ -35,8 +36,11 @@ class AuthSession {
 }
 
 class AuthService {
-  AuthService({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+  AuthService({
+    FlutterSecureStorage? storage,
+    DatabaseService? database,
+  })  : _storage = storage ?? const FlutterSecureStorage(),
+        _database = database ?? DatabaseService();
 
   static const _accountsKey = 'mealmatrix.auth.accounts';
   static const _sessionKey = 'mealmatrix.auth.session';
@@ -44,6 +48,8 @@ class AuthService {
   static const _iterations = 12000;
 
   final FlutterSecureStorage _storage;
+  final DatabaseService _database;
+  Future<void>? _databaseReady;
   SharedPreferences? _preferences;
 
   Future<AuthAccount?> findAccount(String email) async {
@@ -57,20 +63,36 @@ class AuthService {
 
   Future<AuthSession?> restoreSession() async {
     try {
+      await _ensureDatabase();
+      final active = await _database.getActiveSession();
+      if (active != null) {
+        return AuthSession(
+          email: active['email'] as String,
+          role: active['role'] as String,
+          expiresAt:
+              DateTime.parse(active['expires_at'] as String).toLocal(),
+        );
+      }
+
       final raw = await _storage.read(key: _sessionKey);
       if (raw == null) return null;
-      final session =
+      final legacy =
           AuthSession.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-      if (session.expiresAt.isBefore(DateTime.now())) {
+      if (legacy.expiresAt.isBefore(DateTime.now())) {
         await logout();
         return null;
       }
-      final account = await findAccount(session.email);
+      final account = await findAccount(legacy.email);
       if (account == null || !account.verified) {
         await logout();
         return null;
       }
-      return session;
+      await _database.createSession(
+        email: legacy.email,
+        expiresAt: legacy.expiresAt,
+      );
+      await _storage.delete(key: _sessionKey);
+      return legacy;
     } catch (_) {
       return null;
     }
@@ -176,6 +198,11 @@ class AuthService {
       key: _sessionKey,
       value: jsonEncode(session.toJson()),
     );
+    await _ensureDatabase();
+    await _database.createSession(
+      email: session.email,
+      expiresAt: session.expiresAt,
+    );
     return session;
   }
 
@@ -234,22 +261,57 @@ class AuthService {
 
   Future<void> logout() async {
     await _storage.delete(key: _sessionKey);
+    await _ensureDatabase();
+    await _database.deleteSessions();
+  }
+
+  Future<void> close() async {
+    await _database.close();
   }
 
   Future<List<AuthAccount>> _readAccounts() async {
+    await _ensureDatabase();
+    final databaseAccounts = await _database.getAccounts();
     final raw = await _storage.read(key: _accountsKey);
-    if (raw == null || raw.isEmpty) return [];
+    if (databaseAccounts.isNotEmpty || raw == null || raw.isEmpty) {
+      return databaseAccounts;
+    }
     final values = jsonDecode(raw) as List<dynamic>;
-    return values
+    final legacyAccounts = values
         .map((value) => AuthAccount.decode(jsonEncode(value)))
-        .toList(growable: true);
+        .toList(growable: false);
+    await _database.migrateLegacyAccounts(legacyAccounts);
+    return _database.getAccounts();
   }
 
   Future<void> _writeAccounts(List<AuthAccount> accounts) async {
-    await _storage.write(
-      key: _accountsKey,
-      value: jsonEncode(accounts.map((account) => account.toJson()).toList()),
-    );
+    await _ensureDatabase();
+    await _database.database;
+    for (final account in accounts) {
+      final existing = await _database.getAccountByEmail(account.email);
+      if (existing == null) {
+        await _database.createAccount(account);
+      } else {
+        await _database.updateAccount(account);
+      }
+    }
+  }
+
+  Future<void> _ensureDatabase() async {
+    _databaseReady ??= _database.database.then((_) async {
+      await _readLegacyAccounts();
+    });
+    await _databaseReady;
+  }
+
+  Future<void> _readLegacyAccounts() async {
+    final raw = await _storage.read(key: _accountsKey);
+    if (raw == null || raw.isEmpty) return;
+    final values = jsonDecode(raw) as List<dynamic>;
+    final legacyAccounts = values
+        .map((value) => AuthAccount.decode(jsonEncode(value)))
+        .toList(growable: false);
+    await _database.migrateLegacyAccounts(legacyAccounts);
   }
 
   Future<SharedPreferences> _getPreferences() async {
