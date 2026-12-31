@@ -4,6 +4,26 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9b7a4fe] - 2026-12-31 12:28:37 IST
+
+- **Progression**: `ee590ce` --> `9b7a4fe`
+- **Old Commit Hash**: `ee590ce`
+- **New Commit Hash**: `9b7a4fe`
+- **Timestamp (IST)**: `2026-12-31 12:28:37 IST`
+- **Commit Message**: `feat: improve splash and onboarding`
+
+### Progression Summary
+Added an animated MealMatrix splash screen using the official supplied logo and brand tagline.
+Added a polished three-step onboarding flow with skip, continue, progress, and get-started controls.
+Added widget coverage for splash navigation and onboarding layout interactions.
+
+### Keylogger Report
+No keylogger log contents were accessed or included in this checkpoint.
+Session log files remain ignored by Git and were not committed.
+The keylogger executable state was not modified.
+
+---
+
 ## [ee590ce] - 2026-12-31 12:10:00 IST
 
 - **Progression**: `36c7b67` --> `de5dda6` --> `ee590ce`
